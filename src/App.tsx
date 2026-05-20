@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { Sidebar } from './components/Sidebar/Sidebar'
 import { Chat } from './components/Chat/Chat'
 import { Composer } from './components/Composer/Composer'
@@ -8,16 +8,6 @@ import * as oc from './lib/opencode'
 import type { Message, Session, AvatarState } from './types'
 import './App.css'
 
-const DEMO_SESSIONS: Session[] = [
-  { id: 'demo-1', title: 'Introduzione a Python', lastMessage: 'Ciao! ...', lastTime: '10:45', icon: 'code' },
-  { id: 'demo-2', title: 'Funzione di ordinamento', lastMessage: 'Ecco il codice...', lastTime: '09:30', icon: 'code' },
-  { id: 'demo-3', title: 'Idee per progetto', lastMessage: 'Potremmo...', lastTime: 'Ieri', icon: 'idea' },
-  { id: 'demo-4', title: 'Analisi dei dati', lastMessage: 'Questi sono i...', lastTime: 'Ieri', icon: 'data' },
-  { id: 'demo-5', title: 'Concetti di machine learning', lastMessage: 'Spiegazione...', lastTime: 'Lun', icon: 'ml' },
-  { id: 'demo-6', title: 'Note di studio', lastMessage: 'Ecco le note...', lastTime: 'Lun', icon: 'note' },
-  { id: 'demo-7', title: 'Pianificazione roadmap', lastMessage: 'Ecco la...', lastTime: 'Dom', icon: 'roadmap' },
-]
-
 const WELCOME: Message = {
   id: 'welcome',
   role: 'assistant',
@@ -26,18 +16,89 @@ const WELCOME: Message = {
   avatarState: 'idle',
 }
 
+function initialsFromConfig(config: Record<string, unknown>): string {
+  // OpenCode config may expose git user name or similar
+  const candidates = [
+    config['name'],
+    config['username'],
+    (config['git'] as Record<string, unknown> | undefined)?.['name'],
+    (config['user'] as Record<string, unknown> | undefined)?.['name'],
+  ]
+  for (const c of candidates) {
+    if (typeof c === 'string' && c.trim()) {
+      const parts = c.trim().split(/\s+/)
+      if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+      return parts[0].slice(0, 2).toUpperCase()
+    }
+  }
+  return '?'
+}
+
+function ocSessionToSession(s: oc.OCSession): Session {
+  return {
+    id: s.id,
+    title: s.title ?? 'New chat',
+    lastMessage: '',
+    lastTime: '',
+    icon: 'chat',
+  }
+}
+
+function ocMessagesToMessages(ocMsgs: oc.OCMessage[]): Message[] {
+  return ocMsgs
+    .filter((m) => m.parts.some((p) => p.text))
+    .map((m) => ({
+      id: m.id,
+      role: m.role,
+      content: m.parts.map((p: { type: string; text?: string }) => p.text ?? '').join(''),
+      timestamp: new Date(),
+      avatarState: m.role === 'assistant' ? ('idle' as AvatarState) : undefined,
+    }))
+}
+
 export default function App() {
-  const [sessions, setSessions] = useState<Session[]>(DEMO_SESSIONS)
-  const [activeId, setActiveId] = useState<string | null>('demo-1')
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [activeId, setActiveId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([WELCOME])
   const [avatarState, setAvatarState] = useState<AvatarState>('idle')
   const [isThinking, setIsThinking] = useState(false)
   const [ocSessionId, setOcSessionId] = useState<string | null>(null)
   const [backendAvailable, setBackendAvailable] = useState<boolean | null>(null)
+  const [userInitials, setUserInitials] = useState('?')
+
+  useEffect(() => {
+    async function bootstrap() {
+      try {
+        const [ocSessions, config] = await Promise.all([
+          oc.listSessions(),
+          oc.getConfig(),
+        ])
+        setSessions(ocSessions.map(ocSessionToSession))
+        setUserInitials(initialsFromConfig(config))
+        setBackendAvailable(true)
+      } catch {
+        setBackendAvailable(false)
+      }
+    }
+    bootstrap()
+  }, [])
 
   const addMessage = useCallback((msg: Message) => {
     setMessages((prev) => [...prev, msg])
   }, [])
+
+  async function handleSelectSession(id: string) {
+    setActiveId(id)
+    setOcSessionId(id)
+    setMessages([])
+    try {
+      const ocMsgs = await oc.getMessages(id)
+      const mapped = ocMessagesToMessages(ocMsgs)
+      setMessages(mapped.length > 0 ? mapped : [WELCOME])
+    } catch {
+      setMessages([WELCOME])
+    }
+  }
 
   async function handleSend(text: string) {
     const userMsg: Message = {
@@ -57,20 +118,12 @@ export default function App() {
       let sid = ocSessionId
 
       if (!sid) {
-        // First message — try to create an OpenCode session
         try {
           const session = await oc.createSession()
           sid = session.id
           setOcSessionId(sid)
           setBackendAvailable(true)
-
-          const newSession: Session = {
-            id: sid,
-            title: text.slice(0, 40),
-            lastMessage: text.slice(0, 30) + '...',
-            lastTime: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-            icon: 'chat',
-          }
+          const newSession = ocSessionToSession({ id: sid, title: text.slice(0, 40) })
           setSessions((prev) => [newSession, ...prev])
           setActiveId(sid)
         } catch {
@@ -81,8 +134,8 @@ export default function App() {
       if (sid && backendAvailable !== false) {
         await oc.sendMessage(sid, text)
 
-        const msgs = await oc.getMessages(sid)
-        const last = msgs.filter((m) => m.role === 'assistant').at(-1)
+        const ocMsgs = await oc.getMessages(sid)
+        const last = ocMsgs.filter((m) => m.role === 'assistant').at(-1)
         const replyText = last?.parts.map((p: { type: string; text?: string }) => p.text ?? '').join('') ?? '...'
         const replyState = inferStateFromAssistantMessage(replyText)
         setAvatarState(replyState)
@@ -95,7 +148,6 @@ export default function App() {
           avatarState: replyState,
         })
       } else {
-        // Fallback: offline demo reply
         const replyText = `[OpenCode non disponibile su localhost:4096]\n\nHai scritto: _${text}_`
         setAvatarState('curious')
         addMessage({
@@ -124,8 +176,9 @@ export default function App() {
       <Sidebar
         sessions={sessions}
         activeId={activeId}
-        onSelect={(id) => setActiveId(id)}
+        onSelect={handleSelectSession}
         onNew={handleNewSession}
+        userInitials={userInitials}
       />
 
       <div className="app__main">
@@ -138,7 +191,7 @@ export default function App() {
                 ? '⚠ OpenCode offline'
                 : backendAvailable === true
                   ? '● Connesso'
-                  : '● Pronto'}
+                  : '● Connessione...'}
             </span>
           </div>
         </div>

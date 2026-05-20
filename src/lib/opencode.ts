@@ -38,6 +38,12 @@ export async function sendMessage(sessionId: string, text: string): Promise<void
   if (!res.ok) throw new Error('Failed to send message')
 }
 
+export async function getConfig(): Promise<Record<string, unknown>> {
+  const res = await fetch(`${BASE}/global/config`)
+  if (!res.ok) throw new Error('Failed to get config')
+  return res.json()
+}
+
 export function subscribeToEvents(
   sessionId: string,
   onEvent: (event: { type: string; properties?: Record<string, unknown> }) => void,

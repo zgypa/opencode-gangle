@@ -6,6 +6,7 @@ interface Props {
   activeId: string | null
   onSelect: (id: string) => void
   onNew: () => void
+  userInitials: string
 }
 
 const ICON: Record<Session['icon'], string> = {
@@ -18,11 +19,11 @@ const ICON: Record<Session['icon'], string> = {
   chat:     '💬',
 }
 
-export function Sidebar({ sessions, activeId, onSelect, onNew }: Props) {
+export function Sidebar({ sessions, activeId, onSelect, onNew, userInitials }: Props) {
   return (
     <aside className="sidebar">
       <div className="sidebar__header">
-        <div className="sidebar__avatar">MC</div>
+        <div className="sidebar__avatar">{userInitials}</div>
         <span className="sidebar__online">● Online</span>
       </div>
 
