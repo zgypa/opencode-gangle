@@ -18,7 +18,11 @@ export async function listSessions(): Promise<OCSession[]> {
 }
 
 export async function createSession(): Promise<OCSession> {
-  const res = await fetch(`${BASE}/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) })
+  const res = await fetch(`${BASE}/session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
   if (!res.ok) throw new Error('Failed to create session')
   return res.json()
 }
@@ -44,16 +48,22 @@ export async function getConfig(): Promise<Record<string, unknown>> {
   return res.json()
 }
 
-export function subscribeToEvents(
-  sessionId: string,
-  onEvent: (event: { type: string; properties?: Record<string, unknown> }) => void,
-): () => void {
-  const es = new EventSource(`${BASE}/session/${sessionId}/event`)
+export interface OCEvent {
+  type: string
+  properties?: Record<string, unknown>
+}
+
+// Subscribes to the global SSE event stream.
+// OpenCode emits all session events here: message.part, message.updated, etc.
+export function subscribeToGlobalEvents(onEvent: (event: OCEvent) => void): () => void {
+  const es = new EventSource(`${BASE}/global/event`)
   es.onmessage = (e) => {
     try {
-      onEvent(JSON.parse(e.data))
+      const parsed = JSON.parse(e.data)
+      if (import.meta.env.DEV) console.debug('[oc event]', parsed)
+      onEvent(parsed)
     } catch {
-      // non-JSON frame, ignore
+      // non-JSON ping frame, ignore
     }
   }
   return () => es.close()

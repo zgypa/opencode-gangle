@@ -131,23 +131,7 @@ export default function App() {
         }
       }
 
-      if (sid && backendAvailable !== false) {
-        await oc.sendMessage(sid, text)
-
-        const ocMsgs = await oc.getMessages(sid)
-        const last = ocMsgs.filter((m) => m.role === 'assistant').at(-1)
-        const replyText = last?.parts.map((p: { type: string; text?: string }) => p.text ?? '').join('') ?? '...'
-        const replyState = inferStateFromAssistantMessage(replyText)
-        setAvatarState(replyState)
-
-        addMessage({
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: replyText,
-          timestamp: new Date(),
-          avatarState: replyState,
-        })
-      } else {
+      if (!sid || backendAvailable === false) {
         const replyText = `[OpenCode non disponibile su localhost:4096]\n\nHai scritto: _${text}_`
         setAvatarState('curious')
         addMessage({
@@ -157,7 +141,67 @@ export default function App() {
           timestamp: new Date(),
           avatarState: 'curious',
         })
+        return
       }
+
+      // Stream the response via SSE. OpenCode emits message.part events with
+      // text chunks, then message.updated when the assistant turn is complete.
+      const streamId = crypto.randomUUID()
+      let accumulated = ''
+
+      await oc.sendMessage(sid, text)
+
+      // Switch from thinking dots to a live streaming bubble
+      setIsThinking(false)
+      setMessages((prev) => [
+        ...prev,
+        { id: streamId, role: 'assistant', content: '', timestamp: new Date(), avatarState: 'idle' },
+      ])
+
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          // Fallback: if SSE never signals done, fetch final state after 30s
+          unsubscribe()
+          oc.getMessages(sid!).then((msgs) => {
+            const last = msgs.filter((m) => m.role === 'assistant').at(-1)
+            const finalText = last?.parts.map((p: { type: string; text?: string }) => p.text ?? '').join('') ?? accumulated
+            setMessages((prev) => prev.map((m) => m.id === streamId ? { ...m, content: finalText } : m))
+          }).finally(resolve)
+        }, 30_000)
+
+        const unsubscribe = oc.subscribeToGlobalEvents((event) => {
+          // Text chunk arriving
+          if (event.type === 'message.part') {
+            const props = event.properties ?? {}
+            const sessionID = props['sessionID'] as string | undefined
+            const part = props['part'] as { type?: string; text?: string } | undefined
+            if (sessionID === sid && part?.type === 'text' && part.text) {
+              accumulated += part.text
+              setMessages((prev) =>
+                prev.map((m) => m.id === streamId ? { ...m, content: accumulated } : m)
+              )
+            }
+          }
+
+          // Assistant turn complete
+          if (event.type === 'message.updated') {
+            const info = (event.properties?.['info'] ?? {}) as Record<string, unknown>
+            if (info['role'] === 'assistant' && info['sessionID'] === sid) {
+              clearTimeout(timer)
+              unsubscribe()
+              // Use the final canonical text from the event if richer than accumulated
+              const parts = (info['parts'] as { type?: string; text?: string }[] | undefined) ?? []
+              const finalText = parts.filter(p => p.type === 'text').map(p => p.text ?? '').join('') || accumulated
+              setMessages((prev) =>
+                prev.map((m) => m.id === streamId ? { ...m, content: finalText } : m)
+              )
+              const replyState = inferStateFromAssistantMessage(finalText)
+              setAvatarState(replyState)
+              resolve()
+            }
+          }
+        })
+      })
     } finally {
       setIsThinking(false)
       if (!inferred) setAvatarState('idle')
