@@ -1,0 +1,23 @@
+.gangle-avatar {
+  transition: all 0.4s ease;
+  flex-shrink: 0;
+}
+
+.gangle-avatar--angry {
+  animation: gangle-shake 0.4s ease-in-out;
+}
+
+.gangle-avatar--celebrating {
+  animation: gangle-bounce 0.6s ease-in-out;
+}
+
+@keyframes gangle-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px) rotate(-3deg); }
+  75% { transform: translateX(4px) rotate(3deg); }
+}
+
+@keyframes gangle-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
