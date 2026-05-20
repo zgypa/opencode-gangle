@@ -8,21 +8,22 @@ Gangle is specialized in creative tasks — video, images, audio, and coding. It
 
 ## Avatar States
 
-| Color | Trigger |
-|---|---|
-| Green | Idle / writing a response |
-| Yellow | Unclear request — asks for clarification |
-| Purple | Working on audio or music |
-| White + Black | Browsing the web |
-| Multicolor | Creating video or image |
-| Brown | Coding or building a site |
-| Blue | Sad — user was unkind |
-| Orange | Celebrating a completed big task |
-| Red | Angry — user was rude |
+| Color         | Trigger                                  |
+| ------------- | ---------------------------------------- |
+| Green         | Idle / writing a response                |
+| Yellow        | Unclear request — asks for clarification |
+| Purple        | Working on audio or music                |
+| White + Black | Browsing the web                         |
+| Multicolor    | Creating video or image                  |
+| Brown         | Coding or building a site                |
+| Blue          | Sad — user was unkind                    |
+| Orange        | Celebrating a completed big task         |
+| Red           | Angry — user was rude                    |
 
 ## UI Layout
 
 WhatsApp-style, dark green theme:
+
 - **Left sidebar** — session list, per-session icons, settings
 - **Chat area** — AI messages left (dark green bubbles + avatar), user messages right (light green bubbles)
 - **Inline code blocks** with syntax highlighting
