@@ -4,7 +4,7 @@ A creative AI chat interface with an emotionally expressive avatar. Gangle conne
 
 ## Concept
 
-Gangle is specialized in creative tasks — video, images, audio, and coding. Its personality is expressed visually: the avatar reacts to context, task type, and user tone without any text-based emotional signaling.
+Gangle was designed by Edoardo Boccetti and is specialized in creative tasks — video, images, audio, and coding. Its personality is expressed visually: the avatar reacts to context, task type, and user tone without any text-based emotional signaling.
 
 ## Avatar States
 
